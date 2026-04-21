@@ -1,0 +1,695 @@
+/* app.js - FIXED Cart Empty Logic + PDF Links */
+
+const ADMIN_SECRET = 'admin123';
+
+const STORAGE = {
+  users: 'bc_users_v2',
+  books: 'bc_books_v2',
+  currentUser: 'bc_current_user_v2',
+  cart: 'bc_cart_v2',
+  borrows: 'bc_borrows_v2'
+};
+
+/* --- Data Helpers --- */
+function read(k){ return JSON.parse(localStorage.getItem(k) || 'null'); }
+function write(k,v){ localStorage.setItem(k, JSON.stringify(v)); }
+function ensureInit(){
+  if(!read(STORAGE.users)) write(STORAGE.users, []);
+  if(!read(STORAGE.books)) write(STORAGE.books, sampleBooks());
+  if(!read(STORAGE.borrows)) write(STORAGE.borrows, []);
+  if(!read(STORAGE.cart)) write(STORAGE.cart, []);
+}
+
+function sampleBooks(){
+  // MODIFIED: Added pdfLink to sample books
+  return [
+    { id: 'b1', title: 'The Little Prince', author: 'Antoine de Saint-Exupéry', price: 9.99, copies: 5, pdfLink: 'https://example.com/the_little_prince.pdf' },
+    { id: 'b2', title: '1984', author: 'George Orwell', price: 12.5, copies: 3, pdfLink: 'https://example.com/1984.pdf' },
+    { id: 'b3', title: 'Clean Code', author: 'Robert C. Martin', price: 29.99, copies: 2, pdfLink: 'https://example.com/clean_code.pdf' },
+    { id: 'b4', title: 'Atomic Habits', author: 'James Clear', price: 15.99, copies: 4, pdfLink: 'https://example.com/atomic_habits.pdf' }
+  ];
+}
+
+/* --- Auth & Navigation --- */
+function getCurrentUser(){ return read(STORAGE.currentUser); }
+function setCurrentUser(user){ write(STORAGE.currentUser, user); updateAuthUI(); }
+
+function logout(){
+  localStorage.removeItem(STORAGE.currentUser);
+  updateAuthUI();
+  location.href = 'index.html';
+}
+
+function updateAuthUI(){
+  const user = getCurrentUser();
+  const loginLink = document.getElementById('login-link');
+  const logoutBtn = document.getElementById('logout-btn');
+  
+  if(loginLink && logoutBtn){
+    if(user){
+      loginLink.textContent = `My Account (${user.name})`;
+      loginLink.setAttribute('href', 'user.html');
+      logoutBtn.classList.remove('hidden');
+    } else {
+      loginLink.textContent = 'Login';
+      loginLink.setAttribute('href', 'login.html');
+      logoutBtn.classList.add('hidden');
+    }
+  }
+}
+
+/* --- Page Setups --- */
+
+/* 1. Signup */
+function setupSignup(){
+  const form = document.getElementById('signup-form');
+  if(!form) return;
+  
+  const roleSelect = document.getElementById('signup-role');
+  const adminLabel = document.getElementById('admin-code-label');
+  roleSelect.addEventListener('change', ()=> {
+    adminLabel.style.display = (roleSelect.value === 'admin') ? 'block' : 'none';
+  });
+
+  form.addEventListener('submit', e=>{
+    e.preventDefault();
+    const name = document.getElementById('signup-name').value.trim();
+    const email = document.getElementById('signup-email').value.trim().toLowerCase();
+    const pass = document.getElementById('signup-pass').value;
+    const role = document.getElementById('signup-role').value;
+    const adminCode = (document.getElementById('signup-admin-code').value || '').trim();
+    const msg = document.getElementById('signup-msg');
+
+    const users = read(STORAGE.users) || [];
+    if(users.find(u=>u.email === email)){ msg.textContent = 'Email already used.'; return; }
+
+    if(role === 'admin' && adminCode !== ADMIN_SECRET){
+      msg.textContent = 'Invalid admin secret code.';
+      return;
+    }
+
+    const id = 'u' + Date.now();
+    const storedRole = (role === 'admin') ? 'admin' : 'user';
+    users.push({ id, name, email, pass, role: storedRole, history: [] });
+    write(STORAGE.users, users);
+    setCurrentUser({ id, name, email, role: storedRole });
+    msg.textContent = 'Account created. Redirecting...';
+    setTimeout(()=>location.href = 'index.html', 700);
+  });
+}
+
+/* 2. Login */
+function setupLogin(){
+  const form = document.getElementById('login-form');
+  if(!form) return;
+  form.addEventListener('submit', e=>{
+    e.preventDefault();
+    const email = document.getElementById('login-email').value.trim().toLowerCase();
+    const pass = document.getElementById('login-pass').value;
+    const users = read(STORAGE.users) || [];
+    const u = users.find(x=>x.email===email && x.pass===pass);
+    const msg = document.getElementById('login-msg');
+    if(!u){ msg.textContent = 'Invalid credentials.'; return; }
+    setCurrentUser({ id: u.id, name: u.name, email: u.email, role: u.role });
+    msg.textContent = 'Logged in. Redirecting...';
+    setTimeout(()=>location.href = 'index.html', 600);
+  });
+}
+
+/* 3. Books Page */
+function setupBooksPage(){
+  const grid = document.getElementById('books-grid');
+  if(!grid) return;
+  const search = document.getElementById('search-input');
+  const sort = document.getElementById('sort-select');
+
+  function render(){
+    const books = [...(read(STORAGE.books) || [])];
+    const q = search ? search.value.trim().toLowerCase() : '';
+    let filtered = books.filter(b=> b.title.toLowerCase().includes(q) || b.author.toLowerCase().includes(q));
+    const sortVal = sort ? sort.value : 'default';
+    if(sortVal === 'title') filtered.sort((a,b)=>a.title.localeCompare(b.title));
+    if(sortVal === 'author') filtered.sort((a,b)=>a.author.localeCompare(b.author));
+    
+    const current = getCurrentUser();
+    grid.innerHTML = filtered.map(b=>{
+      const adminControls = (current && current.role === 'admin') ? `
+        <button class="btn ghost" onclick="editBook('${b.id}')">Admin Edit</button>
+      ` : '';
+      return `
+        <div class="book-card">
+          <div class="book-title">${escapeHtml(b.title)}</div>
+          <div class="book-author">${escapeHtml(b.author)}</div>
+          <div class="small muted">Price: $${b.price.toFixed(2)} • Copies: ${b.copies}</div>
+          <div class="book-actions">
+            <div>
+              <button class="btn" onclick="addToCart('${b.id}')">Add to cart</button>
+              <button class="btn ghost" onclick="quickBorrow('${b.id}')">Quick Borrow</button>
+              ${adminControls}
+            </div>
+            <div class="tag">ID:${b.id}</div>
+          </div>
+          <div id="timer-${b.id}" class="small muted" style="margin-top:8px"></div>
+        </div>
+      `;
+    }).join('');
+    setTimeout(()=>updateActiveBorrowDisplays(), 50); // Call the fine updater
+  }
+
+  search && search.addEventListener('input', render);
+  sort && sort.addEventListener('change', render);
+  render();
+}
+
+/* 4. Cart Page */
+function setupCartPage(){
+  const list = document.getElementById('cart-list');
+  if(!list) return;
+  const purchaseBtn = document.getElementById('purchase-btn');
+  const borrowBtn = document.getElementById('borrow-btn');
+  const msg = document.getElementById('checkout-msg');
+
+  function render(){
+    const cart = read(STORAGE.cart) || [];
+    const books = read(STORAGE.books) || [];
+    if(cart.length===0){ list.innerHTML = '<div class="card">Cart is empty.</div>'; return; }
+    list.innerHTML = cart.map(ci=>{
+      const b = books.find(x=>x.id===ci.bookId);
+      if(!b) return '';
+      return `
+        <div class="item-row">
+          <div class="item-info">
+            <div><strong>${escapeHtml(b.title)}</strong> <span class="muted">by ${escapeHtml(b.author)}</span></div>
+            <div class="small muted">Price: $${b.price.toFixed(2)}</div>
+          </div>
+          <div><button class="btn ghost" onclick="removeFromCart('${ci.bookId}')">Remove</button></div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  purchaseBtn && purchaseBtn.addEventListener('click', ()=>{
+    const current = getCurrentUser();
+    if(!current){ msg.textContent = 'You must login to purchase.'; return; }
+    
+    // Check if empty
+    const cart = read(STORAGE.cart) || [];
+    if(cart.length === 0) {
+      msg.textContent = "There Is no books in the cart to Purchase";
+      return;
+    }
+
+    const books = read(STORAGE.books) || [];
+    const users = read(STORAGE.users) || [];
+    const buyer = users.find(u=>u.id===current.id);
+    
+    let purchasedTitles = []; // Track purchased books for the PDF link alert
+
+    cart.forEach(ci=>{
+      const b = books.find(x=>x.id===ci.bookId);
+      if(b){
+        if(b.copies>0) b.copies -= 1;
+        buyer.history = buyer.history || [];
+        buyer.history.push({ type:'purchase', bookId:b.id, title:b.title, at: new Date().toISOString() });
+        purchasedTitles.push({ title: b.title, pdfLink: b.pdfLink }); // Store title and link
+      }
+    });
+
+    write(STORAGE.books, books);
+    write(STORAGE.users, users);
+    write(STORAGE.cart, []);
+    render();
+    msg.textContent = 'Purchase completed!';
+
+    // ADDED: Alert with PDF links
+    let pdfAlert = 'Purchase completed! You can access your books via:\n\n';
+    purchasedTitles.forEach(p => {
+        pdfAlert += `- ${p.title}: ${p.pdfLink || 'Link not available'}\n`;
+    });
+    alert(pdfAlert);
+  });
+
+  borrowBtn && borrowBtn.addEventListener('click', ()=>{
+    const current = getCurrentUser();
+    if(!current || current.role !== 'user'){ msg.textContent = 'Login as User to borrow.'; return; }
+    
+    // Check if empty
+    const cart = read(STORAGE.cart) || [];
+    if(cart.length === 0) {
+      msg.textContent = "There Is no books in the cart to Borrow";
+      return;
+    }
+
+    const books = read(STORAGE.books) || [];
+    const borrows = read(STORAGE.borrows) || [];
+    const users = read(STORAGE.users) || [];
+    const borrower = users.find(u=>u.id===current.id);
+
+    let borrowedTitles = []; // Track borrowed books for the PDF link alert
+
+    cart.forEach(ci=>{
+      const b = books.find(x=>x.id===ci.bookId);
+      if(b && b.copies>0){
+        b.copies -= 1;
+        const id = 'br' + Date.now() + Math.floor(Math.random()*100);
+        const borrowedAt = new Date();
+        const due = new Date(borrowedAt.getTime() + 14*24*60*60*1000); // 14 days
+        borrows.push({ id, bookId: b.id, userId: borrower.id, borrowedAt: borrowedAt.toISOString(), dueAt: due.toISOString(), returnedAt: null, finePaid:0 });
+        borrower.history = borrower.history || [];
+        borrower.history.push({ type:'borrow', bookId:b.id, title:b.title, at: borrowedAt.toISOString(), dueAt: due.toISOString(), borrowRecordId: id });
+        borrowedTitles.push({ title: b.title, pdfLink: b.pdfLink }); // Store title and link
+      }
+    });
+
+    write(STORAGE.books, books);
+    write(STORAGE.borrows, borrows);
+    write(STORAGE.users, users);
+    write(STORAGE.cart, []);
+    render();
+    msg.textContent = 'Borrowed successfully!';
+
+    // ADDED: Alert with PDF links
+    let pdfAlert = 'Borrowed successfully! You can access your books via:\n\n';
+    borrowedTitles.forEach(b => {
+        pdfAlert += `- ${b.title}: ${b.pdfLink || 'Link not available'}\n`;
+    });
+    alert(pdfAlert);
+  });
+
+  render();
+}
+
+// /* 5. Admin Page */
+function setupAdminPage(){
+  const adminArea = document.getElementById('admin-area');
+  if(!adminArea) return;
+  const current = getCurrentUser();
+  if(!current || current.role !== 'admin'){
+    document.getElementById('admin-notice').style.display = 'block';
+    adminArea.style.display = 'none';
+    return;
+  }
+  
+  adminArea.style.display = 'block';
+  document.getElementById('admin-notice').style.display = 'none';
+  
+  const adminBooks = document.getElementById('admin-books');
+  const borrowRecords = document.getElementById('borrow-records');
+  const usersList = document.getElementById('users-list');
+
+  function render(){
+    const books = read(STORAGE.books) || [];
+    adminBooks.innerHTML = books.map(b=>`
+      <div class="item-row">
+        <div class="item-info"><strong>${escapeHtml(b.title)}</strong><div class="muted">Copies: ${b.copies}</div></div>
+        <div>
+          <button class="btn" onclick="editBook('${b.id}')">Edit</button>
+          <button class="btn ghost" onclick="deleteBook('${b.id}')">Delete</button>
+        </div>
+      </div>`).join('');
+
+    const borrows = read(STORAGE.borrows) || [];
+    const users = read(STORAGE.users) || [];
+    
+    borrowRecords.innerHTML = borrows.map(br=>{
+      const b = books.find(x=>x.id===br.bookId) || {title:'Unknown'};
+      const u = users.find(x=>x.id===br.userId) || {name:'Unknown'};
+      const fine = computeFine(br);
+      return `
+        <div class="item-row">
+          <div class="item-info">
+             <div><strong>${escapeHtml(b.title)}</strong> (${u.name})</div>
+             <div class="small muted">Due: ${new Date(br.dueAt).toLocaleDateString()} • Fine: $${fine.toFixed(2)}</div>
+             ${br.returnedAt ? '<div class="tag">Returned</div>' : ''}
+          </div>
+          <div>${!br.returnedAt ? `<button class="btn" onclick="markReturned('${br.id}')">Return</button>` : ''}</div>
+        </div>`;
+    }).join('');
+
+    usersList.innerHTML = users.map(u=>`
+      <div class="item-row">
+        <div class="item-info"><strong>${escapeHtml(u.name)}</strong> (${u.role})</div>
+        <div><button class="btn ghost" onclick="viewUserHistory('${u.id}')">History</button></div>
+      </div>`).join('');
+  }
+
+  // Book Form
+  const bForm = document.getElementById('book-form');
+  bForm.innerHTML = `
+    <label>Title <input id="book-title" required /></label>
+    <label>Author <input id="book-author" required /></label>
+    <label>Price (USD) <input id="book-price" type="number" min="0" step="0.01" required /></label>
+    <label>Copies <input id="book-copies" type="number" min="0" required /></label>
+    <label>PDF Link (Optional) <input id="book-pdf-link" /></label> <input type="hidden" id="book-id" />
+    <div style="display:flex; gap:10px; margin-top:10px">
+      <button class="btn" type="submit">Save Book</button>
+      <button id="clear-book" class="btn ghost" type="button" onclick="document.getElementById('book-form').reset(); document.getElementById('book-id').value = '';">Clear</button>
+    </div>
+  `;
+  
+  bForm.addEventListener('submit', e=>{
+    e.preventDefault();
+    const id = document.getElementById('book-id').value || ('b' + Date.now());
+    const books = read(STORAGE.books) || [];
+    const exists = books.find(x=>x.id===id);
+    const newBook = {
+      id,
+      title: document.getElementById('book-title').value,
+      author: document.getElementById('book-author').value,
+      price: parseFloat(document.getElementById('book-price').value),
+      copies: parseInt(document.getElementById('book-copies').value),
+      pdfLink: document.getElementById('book-pdf-link').value.trim() // ADDED: PDF Link
+    };
+    
+    if(exists) Object.assign(exists, newBook);
+    else books.push(newBook);
+    
+    write(STORAGE.books, books);
+    bForm.reset(); document.getElementById('book-id').value = '';
+    render();
+  });
+  
+  // Expose editBook to global scope for button clicks
+  window.editBook = function(bookId) {
+      const books = read(STORAGE.books) || [];
+      const book = books.find(b => b.id === bookId);
+      if(!book) return;
+      
+      document.getElementById('book-id').value = book.id;
+      document.getElementById('book-title').value = book.title;
+      document.getElementById('book-author').value = book.author;
+      document.getElementById('book-price').value = book.price;
+      document.getElementById('book-copies').value = book.copies;
+      document.getElementById('book-pdf-link').value = book.pdfLink || ''; // Populate PDF link
+      window.scrollTo(0, 0); // Scroll to form
+  }
+  
+  window.deleteBook = function(bookId) {
+      if(!confirm("Are you sure you want to delete this book?")) return;
+      let books = read(STORAGE.books) || [];
+      books = books.filter(b => b.id !== bookId);
+      write(STORAGE.books, books);
+      render();
+  }
+  
+  // Admin-specific actions (markReturned)
+  window.markReturned = function(borrowId){
+      const borrows = read(STORAGE.borrows) || [];
+      const br = borrows.find(b => b.id === borrowId);
+      if(!br || br.returnedAt) return;
+      
+      br.returnedAt = new Date().toISOString();
+      const fine = computeFine(br);
+      if(fine > 0) br.finePaid = fine;
+      
+      // Return copy
+      const books = read(STORAGE.books) || [];
+      const b = books.find(x => x.id === br.bookId);
+      if(b) b.copies++;
+      
+      write(STORAGE.books, books);
+      write(STORAGE.borrows, borrows);
+      
+      alert(`Book returned. Fine: $${fine.toFixed(2)}`);
+      render();
+  }
+
+
+  
+  render();
+}
+
+/* 6. User Page Setup */
+function setupUserPage(){
+  const current = getCurrentUser();
+  if(!current) { location.href = "login.html"; return; }
+
+  // 1. Get fresh user data from storage (contains history)
+  const users = read(STORAGE.users) || [];
+  const fullUser = users.find(u => u.id === current.id);
+  
+  // 2. Get global data
+  const borrows = read(STORAGE.borrows) || [];
+  const books = read(STORAGE.books) || [];
+
+  // 3. Fill Profile Info
+  document.getElementById("username").innerText = fullUser.name;
+  document.getElementById("email").innerText = fullUser.email;
+  document.getElementById("role").innerText = "Role: " + fullUser.role;
+
+  // 4. Filter: Active Borrows (Not returned yet)
+  const myActiveBorrows = borrows.filter(b => b.userId === current.id && !b.returnedAt);
+  const borrowedList = document.getElementById("borrowedList");
+  
+  if(myActiveBorrows.length === 0){
+    borrowedList.innerHTML = '<div class="muted small">No active borrowed books.</div>';
+  } else {
+    borrowedList.innerHTML = myActiveBorrows.map(br => {
+      const b = books.find(x => x.id === br.bookId) || {title: 'Unknown'};
+      
+      // MODIFICATION: Set up dynamic status/fine placeholder
+      return `
+        <div class="item-row">
+           <div class="item-info">
+             <div><strong>${escapeHtml(b.title)}</strong></div>
+             <div class="small muted">Due: ${new Date(br.dueAt).toLocaleDateString()}</div>
+             <div class="small" style="margin-top:4px;">
+                <a href="${b.pdfLink}" target="_blank" class="tag">Get PDF</a> </div>
+             <div id="borrow-status-${br.id}" class="small" style="margin-top:4px;">Loading fine status...</div>
+           </div>
+           <div><button class="btn" onclick="userReturnBook('${br.id}')">Return Now</button></div>
+        </div>
+      `;
+    }).join('');
+    
+    // Call the status update function immediately after rendering
+    updateActiveBorrowDisplays(); 
+  }
+
+  // 5. Filter: Purchases
+  const history = fullUser.history || [];
+  const purchases = history.filter(h => h.type === 'purchase');
+  const purchasedList = document.getElementById("purchasedList");
+  
+  if(purchases.length === 0){
+    purchasedList.innerHTML = '<div class="muted small">No purchased books.</div>';
+  } else {
+    purchasedList.innerHTML = purchases.map(p => {
+        const b = books.find(x => x.title === p.title); // Find book by title (not ideal, but works for history)
+        return `
+            <div class="item-row">
+                <div class="item-info">
+                <div><strong>${escapeHtml(p.title)}</strong></div>
+                <div class="small muted">Bought: ${new Date(p.at).toLocaleDateString()}</div>
+                </div>
+                <div style="display:flex; flex-direction:column; gap:5px; align-items:flex-end;">
+                    <div class="tag">Owned</div>
+                    ${b && b.pdfLink ? `<a href="${b.pdfLink}" target="_blank" class="tag">Get PDF</a>` : ''} </div>
+            </div>
+        `;
+    }).join('');
+  }
+
+  // 6. Full History
+  const historyList = document.getElementById("historyList");
+  if(history.length === 0){
+    historyList.innerHTML = '<div class="muted small">No history yet.</div>';
+  } else {
+    // Sort newest first
+    const sorted = [...history].sort((a,b) => new Date(b.at) - new Date(a.at));
+    historyList.innerHTML = sorted.map(h => {
+      let details = '';
+      if(h.type === 'purchase') details = 'Purchased';
+      if(h.type === 'borrow') {
+        // Find if returned
+        const rec = borrows.find(r => r.id === h.borrowRecordId);
+        if(rec && rec.returnedAt) details = `Borrowed (Returned ${new Date(rec.returnedAt).toLocaleDateString()})`;
+        else details = `Borrowed (Active)`;
+      }
+      return `
+        <div class="item-row small">
+          <div>${escapeHtml(h.title)}</div>
+          <div class="muted">${details} • ${new Date(h.at).toLocaleDateString()}</div>
+        </div>
+      `;
+    }).join('');
+  }
+}
+
+/* --- Shared Actions --- */
+
+window.addToCart = function(bookId){
+  const cart = read(STORAGE.cart) || [];
+  if(cart.find(c=>c.bookId===bookId)){ alert('Already in cart'); return; }
+  cart.push({ bookId });
+  write(STORAGE.cart, cart);
+  alert('Added to cart');
+};
+
+window.removeFromCart = function(bookId){
+  let cart = read(STORAGE.cart) || [];
+  cart = cart.filter(c=>c.bookId!==bookId);
+  write(STORAGE.cart, cart);
+  if(location.pathname.endsWith('cart.html')) setupCartPage();
+};
+
+window.quickBorrow = function(bookId){
+  const current = getCurrentUser();
+  if(!current || current.role !== 'user'){ alert('Login as user to borrow'); return; }
+  
+  const books = read(STORAGE.books);
+  const b = books.find(x=>x.id===bookId);
+  if(!b || b.copies < 1) { alert('Out of stock'); return; }
+  
+  // Create borrow record
+  const borrows = read(STORAGE.borrows) || [];
+  const id = 'br'+Date.now();
+  const borrowedAt = new Date();
+  const due = new Date(borrowedAt.getTime() + 14*24*60*60*1000);
+  
+  borrows.push({ id, bookId:b.id, userId:current.id, borrowedAt, dueAt:due.toISOString(), returnedAt:null, finePaid:0 });
+  
+  // Update user history
+  const users = read(STORAGE.users);
+  const u = users.find(x=>x.id===current.id);
+  u.history = u.history || [];
+  u.history.push({ type:'borrow', bookId:b.id, title:b.title, at: borrowedAt.toISOString(), dueAt:due.toISOString(), borrowRecordId:id });
+  
+  // Update copies
+  b.copies--;
+  
+  write(STORAGE.books, books);
+  write(STORAGE.borrows, borrows);
+  write(STORAGE.users, users);
+  
+  alert('Borrowed! You can access the book via: ' + (b.pdfLink || 'Link not available')); // ADDED: PDF Link
+  if(location.pathname.endsWith('books.html')) setupBooksPage();
+};
+
+window.userReturnBook = function(borrowId){
+  const borrows = read(STORAGE.borrows) || [];
+  const br = borrows.find(b => b.id === borrowId);
+  if(!br) return;
+  
+  br.returnedAt = new Date().toISOString();
+  const fine = computeFine(br);
+  if(fine > 0) br.finePaid = fine;
+  
+  // Return copy
+  const books = read(STORAGE.books) || [];
+  const b = books.find(x => x.id === br.bookId);
+  if(b) b.copies++;
+  
+  write(STORAGE.books, books);
+  write(STORAGE.borrows, borrows);
+  
+  alert(fine > 0 ? `Returned late. Fine recorded: $${fine.toFixed(2)}` : 'Returned successfully.');
+  setupUserPage(); // Refresh UI
+};
+
+window.viewUserHistory = function(userId){
+  const users = read(STORAGE.users) || [];
+  const borrows = read(STORAGE.borrows) || [];
+  const fullUser = users.find(u => u.id === userId);
+  
+  if(!fullUser) { alert('User not found.'); return; }
+  
+  const history = fullUser.history || [];
+  if(history.length === 0){
+    alert(`${fullUser.name} has no history.`);
+    return;
+  }
+  
+  // Sort newest first
+  const sorted = [...history].sort((a,b) => new Date(b.at) - new Date(a.at));
+  
+  let historyText = `History for ${fullUser.name} (${fullUser.email}):\n\n`;
+  
+  sorted.forEach(h => {
+    let details = '';
+    const date = new Date(h.at).toLocaleDateString();
+    
+    if(h.type === 'purchase') {
+      details = `PURCHASED: ${h.title} on ${date}`;
+    } else if(h.type === 'borrow') {
+      const rec = borrows.find(r => r.id === h.borrowRecordId);
+      const returnedDate = rec && rec.returnedAt ? new Date(rec.returnedAt).toLocaleDateString() : 'N/A';
+      const status = rec && rec.returnedAt ? `Returned: ${returnedDate}` : 'Active Borrow';
+      const fine = rec ? computeFine(rec) : 0;
+      const fineText = fine > 0 ? ` (Fine: $${fine.toFixed(2)})` : '';
+      details = `BORROW: ${h.title} (Due: ${new Date(h.dueAt).toLocaleDateString()}, ${status}${fineText})`;
+    }
+    historyText += `- ${details}\n`;
+  });
+  
+  alert(historyText);
+};
+
+
+/* --- Global Utilities --- */
+function computeFine(br){
+  const due = new Date(br.dueAt);
+  const end = br.returnedAt ? new Date(br.returnedAt) : new Date();
+  const diff = Math.ceil((end - due) / (24*60*60*1000));
+  return (diff > 0) ? diff * 1.0 : 0;
+}
+
+// Renamed and modified to update the fine/status in both books.html and user.html
+function updateActiveBorrowDisplays(){
+  const borrows = read(STORAGE.borrows) || [];
+  const current = getCurrentUser();
+  if(!current) return;
+  
+  // Filter for the current user's active borrows
+  const active = borrows.filter(b => b.userId === current.id && !b.returnedAt);
+  
+  active.forEach(br => { // br is the borrow record
+    const fine = computeFine(br);
+    const isLate = fine > 0;
+    
+    // 1. Update Books Page elements (using bookId)
+    const elBooks = document.getElementById('timer-'+br.bookId);
+    if(elBooks) {
+      if(isLate) elBooks.innerHTML = `<span style="color:var(--danger)">Overdue! Fine: $${fine.toFixed(2)}</span>`;
+      else elBooks.innerHTML = `<span class="muted">Borrowed</span>`;
+    }
+    
+    // 2. Update User Page elements (using borrow record ID)
+    const elUser = document.getElementById('borrow-status-'+br.id);
+    if(elUser) {
+      let fineHtml = ``;
+      if(isLate) {
+         // Display fine prominently
+         fineHtml = `<span class="danger">⚠️ Overdue! Current Fine: $${fine.toFixed(2)}</span>`;
+      } else {
+         // Display days left
+         const daysLeft = Math.ceil((new Date(br.dueAt) - new Date()) / (24*60*60*1000));
+         fineHtml = `<span class="success">Status: Active (${daysLeft} day${daysLeft !== 1 ? 's' : ''} left)</span>`;
+      }
+      elUser.innerHTML = fineHtml;
+    }
+  });
+}
+
+function escapeHtml(s){ if(!s) return ''; return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+/* Boot */
+function initPages(){
+  ensureInit();
+  updateAuthUI();
+  
+  if(document.getElementById('logout-btn')) document.getElementById('logout-btn').addEventListener('click', logout);
+
+  if(location.pathname.endsWith('signup.html')) setupSignup();
+  if(location.pathname.endsWith('login.html')) setupLogin();
+  if(location.pathname.endsWith('books.html')) setupBooksPage();
+  if(location.pathname.endsWith('cart.html')) setupCartPage();
+  if(location.pathname.endsWith('admin.html')) setupAdminPage();
+  if(location.pathname.endsWith('user.html')) setupUserPage();
+  
+  // Set interval for continuous update. Call updateActiveBorrowDisplays immediately on user.html
+  // It is called in setupBooksPage and setupUserPage already, but the interval is crucial for real-time fine counting.
+  setInterval(updateActiveBorrowDisplays, 60000); 
+}
+
+initPages();

@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Bella Casa Library — Home</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="logo">Bella Casa S&H</div>
+    <nav class="nav">
+      <a href="index.html">Home</a>
+      <a href="books.html">Books</a>
+      <a href="cart.html">Cart</a>
+      <a href="admin.html">Admin</a>
+      <a href="login.html" id="login-link">Login</a>
+      <button id="logout-btn" class="btn hidden">Logout</button>
+    </nav>
+  </header>
+
+  <main class="container home-hero">
+    <div class="card hero-card">
+      <h1>Welcome to Bella Casa Library</h1>
+      <p>Modern library — borrow or buy books. Sign up as <strong>User</strong> or <strong>Admin</strong> .</p>
+      <div style="margin-top:20px">
+        <a class="btn" href="signup.html">Sign Up</a>
+        <a class="btn ghost" href="books.html">Browse Books</a>
+      </div>
+    </div>
+
+    <section class="grid" style="margin-top:20px">
+      <div class="card">
+        <h3>Borrow Books</h3>
+        <p class="muted">Pick books and borrow for 14 days. Watch out for fines!</p>
+      </div>
+      <div class="card">
+        <h3>Admin Tools</h3>
+        <p class="muted">Admins can add/edit books and view user history.</p>
+      </div>
+      <div class="card">
+        <h3>My Account</h3>
+        <p class="muted">Track your borrowed books and purchase history easily.</p>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

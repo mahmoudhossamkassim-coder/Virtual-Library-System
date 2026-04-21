@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Books — Bella Casa</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="logo">Bella Casa S&H</div>
+    <nav class="nav">
+      <a href="index.html">Home</a>
+      <a href="books.html">Books</a>
+      <a href="cart.html">Cart</a>
+      <a href="admin.html">Admin</a>
+      <a href="login.html" id="login-link">Login</a>
+      <button id="logout-btn" class="btn hidden">Logout</button>
+    </nav>
+  </header>
+
+  <main class="container page">
+    <section class="card" style="display:flex; gap:10px;">
+      <input id="search-input" placeholder="Search books by title or author..." style="margin:0" />
+      <select id="sort-select" style="width:auto; margin:0">
+        <option value="default">Sort</option>
+        <option value="title">Title A→Z</option>
+        <option value="author">Author A→Z</option>
+      </select>
+    </section>
+
+    <section id="books-grid" class="grid"></section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

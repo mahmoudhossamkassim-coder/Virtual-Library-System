@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Cart — Bella Casa</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="logo">Bella Casa S&H</div>
+    <nav class="nav">
+      <a href="index.html">Home</a>
+      <a href="books.html">Books</a>
+      <a href="cart.html">Cart</a>
+      <a href="admin.html">Admin</a>
+      <a href="login.html" id="login-link">Login</a>
+      <button id="logout-btn" class="btn hidden">Logout</button>
+    </nav>
+  </header>
+
+  <main class="container page">
+    <h2>Your Cart</h2>
+    <div id="cart-list" class="card-list"></div>
+
+    <div class="card actions-card" style="margin-top:20px">
+      <h3>Checkout</h3>
+      <p class="muted">Select action: purchase or borrow (borrowing requires login as user).</p>
+      <div style="display:flex; gap:10px; margin-top:10px">
+        <button id="purchase-btn" class="btn">Purchase</button>
+        <button id="borrow-btn" class="btn ghost">Borrow (14 Days)</button>
+      </div>
+      <div id="checkout-msg" class="small muted" style="margin-top:10px"></div>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sign Up — Bella Casa</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="logo">Bella Casa S&H</div>
+    <nav class="nav">
+      <a href="index.html">Home</a>
+      <a href="books.html">Books</a>
+      <a href="cart.html">Cart</a>
+      <a href="admin.html">Admin</a>
+      <a href="login.html" id="login-link">Login</a>
+      <button id="logout-btn" class="btn hidden">Logout</button>
+    </nav>
+  </header>
+
+  <main class="container page">
+    <div class="card auth-card">
+      <h2>Sign Up</h2>
+      <form id="signup-form">
+        <label>Full name <input type="text" id="signup-name" required /></label>
+        <label>Email <input type="email" id="signup-email" required /></label>
+        <label>Password <input type="password" id="signup-pass" required minlength="6"/></label>
+
+        <label>Account Type
+          <select id="signup-role">
+            <option value="user">User (borrow & buy)</option>
+            <option value="admin">Admin (requires secret code)</option>
+          </select>
+        </label>
+
+        <label id="admin-code-label" style="display:none">Admin Secret Code
+          <input type="password" id="signup-admin-code" placeholder="Enter admin code" />
+        </label>
+
+        <div style="display:flex; justify-content:space-between; align-items:center">
+          <button class="btn" type="submit">Create account</button>
+          <a href="login.html" class="muted small">Already have an account?</a>
+        </div>
+      </form>
+      <div id="signup-msg" class="small muted" style="margin-top:10px"></div>
+    </div>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
